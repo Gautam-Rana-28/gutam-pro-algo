@@ -1,4 +1,7 @@
-import MetaTrader5 as mt5
+try:
+    import MetaTrader5 as mt5
+except ImportError:
+    mt5 = None
 import pandas as pd
 from config import SETTINGS
 
@@ -7,6 +10,7 @@ class MT5Bridge:
         self.connected = False
 
     def connect(self):
+        self._require_mt5()
         kwargs = {}
         if SETTINGS.terminal_path:
             kwargs["path"] = SETTINGS.terminal_path
@@ -18,7 +22,8 @@ class MT5Bridge:
         return mt5.account_info()
 
     def shutdown(self):
-        mt5.shutdown()
+        if mt5 is not None:
+            mt5.shutdown()
         self.connected = False
 
     def account(self):
@@ -37,8 +42,10 @@ class MT5Bridge:
             raise RuntimeError(f"Could not select symbol {symbol}: {mt5.last_error()}")
         return mt5.symbol_info(symbol)
 
-    def candles(self, symbol, timeframe=mt5.TIMEFRAME_M5, count=300):
+    def candles(self, symbol, timeframe=None, count=300):
         self._ensure()
+        if timeframe is None:
+            timeframe = mt5.TIMEFRAME_M5
         self.symbol_info(symbol)
         rates = mt5.copy_rates_from_pos(symbol, timeframe, 0, count)
         if rates is None or len(rates) < 220:
@@ -117,6 +124,14 @@ class MT5Bridge:
             raise RuntimeError(f"Close failed for ticket {position['ticket']}: {mt5.last_error() if result is None else result.comment}")
         return result._asdict()
 
+    def _require_mt5(self):
+        if mt5 is None:
+            raise RuntimeError(
+                "MetaTrader5 is only available on Windows with the MT5 desktop terminal installed. "
+                "Run this app locally on Windows to connect to MT5."
+            )
+
     def _ensure(self):
+        self._require_mt5()
         if not self.connected:
             self.connect()
